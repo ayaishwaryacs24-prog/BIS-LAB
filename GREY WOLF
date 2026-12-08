@@ -1,0 +1,80 @@
+import numpy as np
+
+def objective_function(x):
+    A = 10
+    return A * len(x) + np.sum(x**2 - A * np.cos(2 * np.pi * x))
+
+def grey_wolf_optimizer(
+    obj_func,
+    bounds,
+    num_wolves=30,
+    max_iter=150
+):
+    n_vars = len(bounds)
+    lower_bounds = np.array([b[0] for b in bounds])
+    upper_bounds = np.array([b[1] for b in bounds])
+
+    positions = np.random.uniform(lower_bounds, upper_bounds, (num_wolves, n_vars))
+
+    alpha_pos = np.zeros(n_vars)
+    alpha_score = float('inf')
+
+    beta_pos = np.zeros(n_vars)
+    beta_score = float('inf')
+
+    delta_pos = np.zeros(n_vars)
+    delta_score = float('inf')
+
+    for t in range(max_iter):
+        for i in range(num_wolves):
+            positions[i] = np.clip(positions[i], lower_bounds, upper_bounds)
+            fitness = obj_func(positions[i])
+
+            if fitness < alpha_score:
+                delta_score, delta_pos = beta_score, beta_pos.copy()
+                beta_score, beta_pos = alpha_score, alpha_pos.copy()
+                alpha_score, alpha_pos = fitness, positions[i].copy()
+            elif fitness < beta_score:
+                delta_score, delta_pos = beta_score, beta_pos.copy()
+                beta_score, beta_pos = fitness, positions[i].copy()
+            elif fitness < delta_score:
+                delta_score, delta_pos = fitness, positions[i].copy()
+
+        a = 2.0 - t * (2.0 / max_iter)
+
+        for i in range(num_wolves):
+            r1, r2 = np.random.rand(n_vars), np.random.rand(n_vars)
+            A1 = 2.0 * a * r1 - a
+            C1 = 2.0 * r2
+            D_alpha = np.abs(C1 * alpha_pos - positions[i])
+            X1 = alpha_pos - A1 * D_alpha
+
+            r1, r2 = np.random.rand(n_vars), np.random.rand(n_vars)
+            A2 = 2.0 * a * r1 - a
+            C2 = 2.0 * r2
+            D_beta = np.abs(C2 * beta_pos - positions[i])
+            X2 = beta_pos - A2 * D_beta
+
+            r1, r2 = np.random.rand(n_vars), np.random.rand(n_vars)
+            A3 = 2.0 * a * r1 - a
+            C3 = 2.0 * r2
+            D_delta = np.abs(C3 * delta_pos - positions[i])
+            X3 = delta_pos - A3 * D_delta
+
+            positions[i] = (X1 + X2 + X3) / 3.0
+
+    return alpha_pos, alpha_score
+
+if __name__ == "__main__":
+    np.random.seed(42)
+    search_bounds = [(-5.12, 5.12), (-5.12, 5.12)]
+
+    best_x, best_y = grey_wolf_optimizer(
+        obj_func=objective_function,
+        bounds=search_bounds,
+        num_wolves=30,
+        max_iter=150
+    )
+
+    print(f"Best Solution (x): {np.round(best_x, 6)}")
+    print(f"Minimum Value f(x): {best_y:.6f}")
