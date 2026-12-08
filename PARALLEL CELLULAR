@@ -1,0 +1,85 @@
+import numpy as np
+from concurrent.futures import ThreadPoolExecutor
+
+def objective_function(x):
+    A = 10
+    return A * len(x) + np.sum(x**2 - A * np.cos(2 * np.pi * x))
+
+def parallel_cellular_algorithm(
+    obj_func,
+    bounds,
+    grid_shape=(10, 10),
+    generations=150,
+    crossover_rate=0.8,
+    mutation_rate=0.2,
+    mutation_scale=0.3,
+    num_workers=4
+):
+    rows, cols = grid_shape
+    n_vars = len(bounds)
+    lower_bounds = np.array([b[0] for b in bounds])
+    upper_bounds = np.array([b[1] for b in bounds])
+
+    grid = np.random.uniform(lower_bounds, upper_bounds, (rows, cols, n_vars))
+    fitness = np.array([[obj_func(grid[r, c]) for c in range(cols)] for r in range(rows)])
+
+    best_idx = np.unravel_index(np.argmin(fitness), fitness.shape)
+    best_solution = grid[best_idx].copy()
+    best_fitness = fitness[best_idx]
+
+    def get_neighbors(r, c):
+        offsets = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        return [((r + dr) % rows, (c + dc) % cols) for dr, dc in offsets]
+
+    def update_cell(pos):
+        r, c = pos
+        neighbors = get_neighbors(r, c)
+        neighbor_fitness = [fitness[nr, nc] for nr, nc in neighbors]
+        best_neighbor_coord = neighbors[np.argmin(neighbor_fitness)]
+        parent_neighbor = grid[best_neighbor_coord]
+        current_cell = grid[r, c]
+
+        if np.random.rand() < crossover_rate:
+            alpha = np.random.rand(n_vars)
+            offspring = alpha * current_cell + (1 - alpha) * parent_neighbor
+        else:
+            offspring = parent_neighbor.copy()
+
+        mutation_mask = np.random.rand(n_vars) < mutation_rate
+        noise = np.random.normal(0, mutation_scale, n_vars)
+        offspring = np.clip(offspring + mutation_mask * noise, lower_bounds, upper_bounds)
+
+        offspring_fitness = obj_func(offspring)
+        if offspring_fitness < fitness[r, c]:
+            return r, c, offspring, offspring_fitness
+        return r, c, current_cell, fitness[r, c]
+
+    coords = [(r, c) for r in range(rows) for c in range(cols)]
+
+    with ThreadPoolExecutor(max_workers=num_workers) as executor:
+        for _ in range(generations):
+            results = list(executor.map(update_cell, coords))
+            for r, c, new_cell, new_fit in results:
+                grid[r, c] = new_cell
+                fitness[r, c] = new_fit
+
+            min_idx = np.unravel_index(np.argmin(fitness), fitness.shape)
+            if fitness[min_idx] < best_fitness:
+                best_fitness = fitness[min_idx]
+                best_solution = grid[min_idx].copy()
+
+    return best_solution, best_fitness
+
+if __name__ == "__main__":
+    np.random.seed(42)
+    search_bounds = [(-5.12, 5.12), (-5.12, 5.12)]
+
+    best_x, best_y = parallel_cellular_algorithm(
+        obj_func=objective_function,
+        bounds=search_bounds,
+        grid_shape=(10, 10),
+        generations=150
+    )
+
+    print(f"Best Solution (x): {np.round(best_x, 6)}")
+    print(f"Minimum Value f(x): {best_y:.6f}")
