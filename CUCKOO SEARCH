@@ -1,0 +1,83 @@
+import math
+import numpy as np
+
+def objective_function(x):
+    A = 10
+    return A * len(x) + np.sum(x**2 - A * np.cos(2 * np.pi * x))
+
+def levy_flight(beta, size):
+    num = math.gamma(1 + beta) * math.sin(math.pi * beta / 2)
+    den = math.gamma((1 + beta) / 2) * beta * (2 ** ((beta - 1) / 2))
+    sigma_u = (num / den) ** (1 / beta)
+
+    u = np.random.normal(0, sigma_u, size)
+    v = np.random.normal(0, 1, size)
+    step = u / (np.abs(v) ** (1 / beta))
+    return step
+
+def cuckoo_search(
+    obj_func,
+    bounds,
+    num_nests=25,
+    max_iter=200,
+    pa=0.25,
+    alpha=0.01,
+    beta=1.5
+):
+    n_vars = len(bounds)
+    lower_bounds = np.array([b[0] for b in bounds])
+    upper_bounds = np.array([b[1] for b in bounds])
+
+    nests = np.random.uniform(lower_bounds, upper_bounds, (num_nests, n_vars))
+    fitness = np.array([obj_func(nest) for nest in nests])
+
+    best_idx = np.argmin(fitness)
+    best_nest = nests[best_idx].copy()
+    best_fitness = fitness[best_idx]
+
+    for _ in range(max_iter):
+        for i in range(num_nests):
+            step = levy_flight(beta, n_vars)
+            new_nest = nests[i] + alpha * step * (nests[i] - best_nest)
+            new_nest = np.clip(new_nest, lower_bounds, upper_bounds)
+            new_fitness = obj_func(new_nest)
+
+            j = np.random.randint(num_nests)
+            if new_fitness < fitness[j]:
+                nests[j] = new_nest
+                fitness[j] = new_fitness
+
+        abandon_mask = np.random.rand(num_nests, n_vars) < pa
+        perm1 = np.random.permutation(num_nests)
+        perm2 = np.random.permutation(num_nests)
+        step_size = np.random.rand() * (nests[perm1] - nests[perm2])
+
+        new_nests = nests + step_size * abandon_mask
+        new_nests = np.clip(new_nests, lower_bounds, upper_bounds)
+
+        for i in range(num_nests):
+            new_fitness = obj_func(new_nests[i])
+            if new_fitness < fitness[i]:
+                nests[i] = new_nests[i]
+                fitness[i] = new_fitness
+
+        min_idx = np.argmin(fitness)
+        if fitness[min_idx] < best_fitness:
+            best_fitness = fitness[min_idx]
+            best_nest = nests[min_idx].copy()
+
+    return best_nest, best_fitness
+
+if __name__ == "__main__":
+    np.random.seed(42)
+    search_bounds = [(-5.12, 5.12), (-5.12, 5.12)]
+
+    best_x, best_y = cuckoo_search(
+        obj_func=objective_function,
+        bounds=search_bounds,
+        num_nests=25,
+        max_iter=200
+    )
+
+    print(f"Best Solution (x): {np.round(best_x, 6)}")
+    print(f"Minimum Value f(x): {best_y:.6f}")
