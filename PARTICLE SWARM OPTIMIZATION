@@ -1,0 +1,67 @@
+import numpy as np
+
+def objective_function(x):
+    A = 10
+    return A * len(x) + np.sum(x**2 - A * np.cos(2 * np.pi * x))
+
+def particle_swarm_optimization(
+    obj_func,
+    bounds,
+    num_particles=50,
+    max_iter=150,
+    w=0.7,
+    c1=1.5,
+    c2=1.5
+):
+    n_vars = len(bounds)
+    lower_bounds = np.array([b[0] for b in bounds])
+    upper_bounds = np.array([b[1] for b in bounds])
+
+    positions = np.random.uniform(lower_bounds, upper_bounds, (num_particles, n_vars))
+    velocities = np.zeros((num_particles, n_vars))
+
+    pbest_positions = positions.copy()
+    pbest_scores = np.array([obj_func(p) for p in positions])
+
+    gbest_idx = np.argmin(pbest_scores)
+    gbest_position = pbest_positions[gbest_idx].copy()
+    gbest_score = pbest_scores[gbest_idx]
+
+    for _ in range(max_iter):
+        r1 = np.random.rand(num_particles, n_vars)
+        r2 = np.random.rand(num_particles, n_vars)
+
+        velocities = (
+            w * velocities
+            + c1 * r1 * (pbest_positions - positions)
+            + c2 * r2 * (gbest_position - positions)
+        )
+
+        positions = np.clip(positions + velocities, lower_bounds, upper_bounds)
+
+        scores = np.array([obj_func(p) for p in positions])
+
+        improved = scores < pbest_scores
+        pbest_positions[improved] = positions[improved]
+        pbest_scores[improved] = scores[improved]
+
+        min_idx = np.argmin(pbest_scores)
+        if pbest_scores[min_idx] < gbest_score:
+            gbest_score = pbest_scores[min_idx]
+            gbest_position = pbest_positions[min_idx].copy()
+
+    return gbest_position, gbest_score
+
+if __name__ == "__main__":
+    np.random.seed(42)
+    search_bounds = [(-5.12, 5.12), (-5.12, 5.12)]
+
+    best_x, best_y = particle_swarm_optimization(
+        obj_func=objective_function,
+        bounds=search_bounds,
+        num_particles=50,
+        max_iter=150
+    )
+
+    print(f"Best Solution (x): {np.round(best_x, 6)}")
+    print(f"Minimum Value f(x): {best_y:.6f}")
